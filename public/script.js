@@ -20,7 +20,9 @@ if (!prepareDisplay()) await new Promise(() => {});
 function prepareDisplay() {
   try {
     for (const canvas of document.querySelectorAll('canvas')) {
-      canvas.getContext('2d', { colorSpace: 'display-p3' });
+      if (canvas.getContext('2d', { colorSpace: 'display-p3' }) === null) {
+        throw new Error('Canvas 2D context unavailable.');
+      }
     }
     return true;
   } catch {

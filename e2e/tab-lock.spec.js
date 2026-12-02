@@ -424,51 +424,54 @@ test('post-grant bootstrap failure does not release the real lifetime lock [APP-
   await expect(second.locator('main.app')).toBeVisible();
 });
 
-test('display preflight refusal is visible and never requests game ownership [APP-7] [DSP-6]', async ({
-  page,
-  context
-}) => {
-  await page.addInitScript(() => {
-    window.preflightReached = false;
-    window.preflightLockRequests = 0;
-    let lockRequests = 0;
-    /** @type {unknown} */
-    const request = Reflect.get(navigator.locks, 'request');
-    if (typeof request !== 'function')
-      throw new Error('tab-lock: navigator.locks.request is missing');
-    Reflect.set(
-      navigator.locks,
-      'request',
-      (/** @type {unknown[]} */ ...args) => {
-        window.preflightLockRequests = ++lockRequests;
-        /** @type {unknown} */
-        const result = Reflect.apply(request, navigator.locks, args);
-        return result;
-      }
+for (const failure of ['throw', 'null']) {
+  test(`display preflight ${failure} is visible and never requests game ownership [APP-7] [DSP-6]`, async ({
+    page,
+    context
+  }) => {
+    await page.addInitScript((mode) => {
+      window.preflightReached = false;
+      window.preflightLockRequests = 0;
+      let lockRequests = 0;
+      /** @type {unknown} */
+      const request = Reflect.get(navigator.locks, 'request');
+      if (typeof request !== 'function')
+        throw new Error('tab-lock: navigator.locks.request is missing');
+      Reflect.set(
+        navigator.locks,
+        'request',
+        (/** @type {unknown[]} */ ...args) => {
+          window.preflightLockRequests = ++lockRequests;
+          /** @type {unknown} */
+          const result = Reflect.apply(request, navigator.locks, args);
+          return result;
+        }
+      );
+      HTMLCanvasElement.prototype.getContext = () => {
+        window.preflightReached = true;
+        if (mode === 'null') return null;
+        throw new Error('Controlled display preflight refusal');
+      };
+    }, failure);
+    /** @type {string[]} */
+    const reports = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') reports.push(message.text());
+    });
+    await page.goto('/');
+    await expect(page.locator('#tabLockMessage')).toHaveText(
+      'The game could not prepare its display.'
     );
-    HTMLCanvasElement.prototype.getContext = () => {
-      window.preflightReached = true;
-      throw new Error('Controlled display preflight refusal');
-    };
+    await expect(page.locator('#tabLockRetry')).toHaveText('Reload');
+    await expect(page.locator('main.app')).toBeHidden();
+    expect(await page.evaluate(() => window.preflightReached)).toBe(true);
+    expect(await page.evaluate(() => window.preflightLockRequests)).toBe(0);
+    expect(reports).toContain('Tetris display setup failed.');
+    const second = await context.newPage();
+    await second.goto('/');
+    await expect(second.locator('main.app')).toBeVisible();
   });
-  /** @type {string[]} */
-  const reports = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') reports.push(message.text());
-  });
-  await page.goto('/');
-  await expect(page.locator('#tabLockMessage')).toHaveText(
-    'The game could not prepare its display.'
-  );
-  await expect(page.locator('#tabLockRetry')).toHaveText('Reload');
-  await expect(page.locator('main.app')).toBeHidden();
-  expect(await page.evaluate(() => window.preflightReached)).toBe(true);
-  expect(await page.evaluate(() => window.preflightLockRequests)).toBe(0);
-  expect(reports).toContain('Tetris display setup failed.');
-  const second = await context.newPage();
-  await second.goto('/');
-  await expect(second.locator('main.app')).toBeVisible();
-});
+}
 
 test('a refused display-preflight report cannot request ownership or start a game [APP-7] [DSP-6] [QA-3]', async ({
   page,

@@ -162,9 +162,9 @@ cross-private-session exclusion.
 
 DSP-6 canvas-context reservation still happens as the page starts, before
 asynchronous lock admission, including in blocked pages. It does not draw,
-start an engine or touch game data. If that display preparation throws,
-the game stays unavailable with a visible display error and Reload action;
-no ownership request is made.
+start an engine or touch game data. If reserving any drawing context throws
+or returns no context, the game stays unavailable with a visible display
+error and Reload action. No ownership request is made.
 
 This limits concurrent page ownership; SCO-3 is unchanged. A paused game can
 be continued in another cooperating page only after the owner closes and
